@@ -79,11 +79,16 @@ Axx = ambiguity log entry in [MODEL.md](MODEL.md). The schema is in `sql/01_sche
 
 ## 4. Improvement beyond the brief
 
-- `sql/05_improvement.sql` adds the view `member_booking_history_v`: one row per booking
-  with the member, class, trainer, plan at the time, that plan's price on the booking date,
-  and the latest audit action with the staff member and time.
+- `sql/05_improvement.sql` adds the view `member_booking_history_v`: the full timeline
+  of every booking, one row per audit event (created, cancelled, rebooked) with the staff
+  member and time, alongside the member, class, trainer, plan at the time and that plan's
+  price on the booking date. A cancel followed by a rebook shows as both steps.
 - **Value to the business:** the owner's first complaint is that staff cannot reconstruct
   what happened when a member disputes a charge or a booking. Q4 shows one member's plan
   only; this view answers the full dispute (what, at what price, changed by whom, when)
   for any member with one parameterised `SELECT`, and finally reads back the price and
   audit history the schema stores.
+- **Index:** the same script adds `booking_audit_booking_idx` on `booking_audit (booking_id)`.
+  The view reads each booking's audit events by `booking_id`; without the index every
+  lookup scans an audit table that grows with every create, cancel and rebook. It sits in
+  `05` with the view it serves rather than in `01`.

@@ -17,7 +17,8 @@ import java.time.Instant;
 
 /**
  * Exercises both DAOs against a database loaded with sql/01_schema.sql and
- * sql/02_seed.sql. Emails carry the run time, so the demo can be run repeatedly.
+ * sql/02_seed.sql. Emails carry the run time and the demo booking is cancelled at
+ * the end, so the demo can be run any number of times.
  */
 public class AkomaDemo {
 
@@ -48,6 +49,7 @@ public class AkomaDemo {
         tryToOverbook(member);
         tryToDeleteMemberWithHistory(member);
         deleteMemberWithoutHistory();
+        freePlace(booking);
     }
 
     private Member registerAndUpdateMember() {
@@ -101,6 +103,12 @@ public class AkomaDemo {
                 new NewMember("Typo Entry", "typo." + runId + "@example.com", null));
         boolean deleted = memberDao.delete(temporary.memberId());
         print("Deleted member " + temporary.memberId(), deleted);
+    }
+
+    // Leaves the empty session with no BOOKED places, so Q1 still shows it at 0%.
+    private void freePlace(Booking booking) {
+        bookingDao.cancel(booking.bookingId(), FRONT_DESK_STAFF_ID);
+        print("Cancelled again", bookingDao.findById(booking.bookingId()).orElseThrow());
     }
 
     private void print(String label, Object value) {
