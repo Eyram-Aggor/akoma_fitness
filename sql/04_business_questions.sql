@@ -8,6 +8,7 @@ SET TIME ZONE 'Africa/Accra';
 
 -- Q1. Fill rate of every February session, including sessions nobody booked (A24).
 -- The status filter sits in the LEFT JOIN so an unbooked session keeps a count of 0.
+-- capacity is CHECK (capacity > 0) in the schema, so the division is always safe.
 SELECT cs.class_session_id,
        ct.name                                                AS class_name,
        cs.starts_at,
@@ -42,7 +43,7 @@ ORDER BY february_bookings DESC, t.full_name;
 
 -- Q3. Members with no BOOKED class in the 30 days up to 2025-02-28, including
 -- members who never booked (A12, A24). NOT EXISTS keeps every such member.
--- The window is 2025-01-29 to the end of 2025-02-28.
+-- The window is 30 calendar days, 2025-01-30 to 2025-02-28 inclusive.
 SELECT m.member_id,
        m.full_name,
        m.email
@@ -53,8 +54,8 @@ WHERE NOT EXISTS (
     JOIN class_session cs ON cs.class_session_id = b.class_session_id
     WHERE b.member_id = m.member_id
       AND b.status = 'BOOKED'
-      AND cs.starts_at >= DATE '2025-02-28' - 30
-      AND cs.starts_at <  DATE '2025-02-28' + 1
+      AND cs.starts_at >= DATE '2025-01-30'
+      AND cs.starts_at <  DATE '2025-03-01'
 )
 ORDER BY m.full_name;
 
