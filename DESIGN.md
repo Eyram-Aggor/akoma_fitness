@@ -88,7 +88,6 @@ Axx = ambiguity log entry in [MODEL.md](MODEL.md). The schema is in `sql/01_sche
   only; this view answers the full dispute (what, at what price, changed by whom, when)
   for any member with one parameterised `SELECT`, and finally reads back the price and
   audit history the schema stores.
-- **Index:** the same script adds `booking_audit_booking_idx` on `booking_audit (booking_id)`.
-  The view reads each booking's audit events by `booking_id`; without the index every
-  lookup scans an audit table that grows with every create, cancel and rebook. It sits in
-  `05` with the view it serves rather than in `01`.
+- **Index:** the view reads each booking's audit events by `booking_id`, through
+  `booking_audit_booking_idx` in `sql/01_schema.sql`. Without it every lookup scans an
+  audit table that grows with every create, cancel and rebook.

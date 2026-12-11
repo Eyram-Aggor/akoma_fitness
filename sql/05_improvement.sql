@@ -21,11 +21,6 @@
 -- Class times are Accra local time, so date comparisons are too (as in 04).
 SET TIME ZONE 'Africa/Accra';
 
--- The view reads a booking's audit events by booking_id. Without this index each
--- lookup scans the whole audit table, which grows with every create, cancel and
--- rebook. It lives here, with the view it serves; 01_schema.sql drops it with its table.
-CREATE INDEX IF NOT EXISTS booking_audit_booking_idx ON booking_audit (booking_id);
-
 DROP VIEW IF EXISTS member_booking_history_v;
 
 CREATE VIEW member_booking_history_v AS
@@ -51,6 +46,7 @@ JOIN class_session cs ON cs.class_session_id = b.class_session_id
 JOIN class_type ct    ON ct.class_type_id = cs.class_type_id
 JOIN trainer t        ON t.trainer_id = cs.trainer_id
 -- Every create, cancel and rebook of the booking, with who made it (A15, A25, A28).
+-- Read through booking_audit_booking_idx (01_schema.sql).
 JOIN booking_audit ba ON ba.booking_id = b.booking_id
 JOIN staff s          ON s.staff_id = ba.changed_by
 -- The plan held at booked_at; valid_to is exclusive (A8, A10, A23).

@@ -119,6 +119,11 @@ CREATE TABLE booking_audit (
     changed_at       timestamptz NOT NULL DEFAULT now()
 );
 
+-- A booking's history is read by booking_id (e.g. the dispute view in
+-- 05_improvement.sql). Without this index each lookup scans an audit table that
+-- grows with every create, cancel and rebook.
+CREATE INDEX booking_audit_booking_idx ON booking_audit (booking_id);
+
 -- Dated notes, one row each, kept apart from member (A16, A17).
 CREATE TABLE member_note (
     member_note_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -163,9 +168,11 @@ BEGIN
       AND status = 'BOOKED';
 
     IF booked_count >= session_capacity THEN
+        -- Own SQLSTATE (AK001 = class full), so the application can tell a full
+        -- class apart from any other check violation, such as a capacity cut below.
         RAISE EXCEPTION 'Class session % is full (capacity %)',
             NEW.class_session_id, session_capacity
-            USING ERRCODE = 'check_violation';
+            USING ERRCODE = 'AK001';
     END IF;
 
     RETURN NEW;
