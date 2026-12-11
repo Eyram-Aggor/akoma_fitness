@@ -19,12 +19,14 @@ There is no starter code: you design and build the database from the brief.
 
 ### Run order
 
-1. Start PostgreSQL (see "Setting up PostgreSQL" below) and create a fresh database.
-2. Run the scripts in order: `sql/01_schema.sql`, `sql/02_seed.sql`,
+1. Start PostgreSQL (see "Setting up PostgreSQL" below) and create the `akoma` database:
+   `docker exec labdb createdb -U postgres akoma`.
+2. Run the scripts against it in order: `sql/01_schema.sql`, `sql/02_seed.sql`,
    `sql/03_capacity_demo.sql`, `sql/04_business_questions.sql`, `sql/05_improvement.sql`
-   (e.g. `psql -U postgres -f sql/01_schema.sql`).
-3. Run the Java demo: from `java/`, `mvn compile exec:java` (details in
-   [java/README.md](java/README.md)).
+   (e.g. `psql -h localhost -U postgres -d akoma -f sql/01_schema.sql`).
+3. Run the Java tests and demo: from `java/`, `mvn test`, then `mvn compile exec:java`
+   (details in [java/README.md](java/README.md)). The demo adds a member each run, so
+   run the queries in step 2 before it to see the answers for the seed data alone.
 
 ## What you are given
 

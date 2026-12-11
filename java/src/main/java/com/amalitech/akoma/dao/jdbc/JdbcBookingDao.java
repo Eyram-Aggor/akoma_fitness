@@ -32,14 +32,18 @@ public class JdbcBookingDao implements BookingDao {
     private static final String FIND_BY_MEMBER_SQL =
             "SELECT " + COLUMNS + " FROM booking WHERE member_id = ? ORDER BY booked_at";
     private static final String CANCEL_SQL =
-            "UPDATE booking SET status = 'CANCELLED' WHERE booking_id = ? AND status = 'BOOKED'";
+            "UPDATE booking SET status = ? WHERE booking_id = ? AND status = ?";
     // A rebook reactivates the cancelled row and restarts booked_at (MODEL.md A28).
-    private static final String REBOOK_SQL = "UPDATE booking SET status = 'BOOKED', "
-            + "booked_at = now() WHERE booking_id = ? AND status = 'CANCELLED'";
+    private static final String REBOOK_SQL =
+            "UPDATE booking SET status = ?, booked_at = now() WHERE booking_id = ? AND status = ?";
     private static final String INSERT_AUDIT_SQL =
             "INSERT INTO booking_audit (booking_id, action, changed_by) VALUES (?, ?, ?)";
-    // Raised by the capacity trigger (sql/01_schema.sql, enforce_booking_capacity).
-    private static final String CHECK_VIOLATION = "23514";
+    // Raised only by the capacity trigger (sql/01_schema.sql, enforce_booking_capacity).
+    private static final String CLASS_FULL = "AK001";
+    private static final StatusChange CANCEL =
+            new StatusChange(CANCEL_SQL, BookingStatus.BOOKED, BookingStatus.CANCELLED);
+    private static final StatusChange REBOOK =
+            new StatusChange(REBOOK_SQL, BookingStatus.CANCELLED, BookingStatus.BOOKED);
 
     private final ConnectionProvider connectionProvider;
 
@@ -93,19 +97,24 @@ public class JdbcBookingDao implements BookingDao {
     public boolean cancel(long bookingId, long staffId) {
         AuditEntry entry = new AuditEntry(bookingId, AuditAction.CANCELLED, staffId);
         return inTransaction("Could not cancel booking " + bookingId,
-                connection -> updateAndAudit(connection, CANCEL_SQL, entry));
+                connection -> updateAndAudit(connection, CANCEL, entry));
     }
 
     @Override
     public boolean rebook(long bookingId, long staffId) {
         AuditEntry entry = new AuditEntry(bookingId, AuditAction.REBOOKED, staffId);
         return inTransaction("Could not rebook booking " + bookingId,
-                connection -> updateAndAudit(connection, REBOOK_SQL, entry));
+                connection -> updateAndAudit(connection, REBOOK, entry));
     }
 
-    /** Runs the work in one transaction, so a booking change and its audit row commit together. */
+    /**
+     * Runs the work in one transaction, so a booking change and its audit row commit
+     * together. The connection's auto-commit setting is restored afterwards, so a
+     * pooled connection goes back in the state it came out in.
+     */
     private <T> T inTransaction(String failureContext, SqlWork<T> work) {
         try (Connection connection = connectionProvider.getConnection()) {
+            boolean originalAutoCommit = connection.getAutoCommit();
             connection.setAutoCommit(false);
             try {
                 T result = work.run(connection);
@@ -114,6 +123,8 @@ public class JdbcBookingDao implements BookingDao {
             } catch (SQLException e) {
                 connection.rollback();
                 throw e;
+            } finally {
+                connection.setAutoCommit(originalAutoCommit);
             }
         } catch (SQLException e) {
             throw translate(failureContext, e);
@@ -125,16 +136,20 @@ public class JdbcBookingDao implements BookingDao {
             statement.setLong(1, booking.memberId());
             statement.setLong(2, booking.classSessionId());
             try (ResultSet row = statement.executeQuery()) {
-                row.next();
+                if (!row.next()) {
+                    throw new SQLException("INSERT ... RETURNING returned no booking row");
+                }
                 return toBooking(row);
             }
         }
     }
 
-    private boolean updateAndAudit(Connection connection, String sql, AuditEntry entry)
+    private boolean updateAndAudit(Connection connection, StatusChange change, AuditEntry entry)
             throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, entry.bookingId());
+        try (PreparedStatement statement = connection.prepareStatement(change.sql())) {
+            statement.setString(1, change.to().name());
+            statement.setLong(2, entry.bookingId());
+            statement.setString(3, change.from().name());
             if (statement.executeUpdate() == 0) {
                 return false;
             }
@@ -153,7 +168,7 @@ public class JdbcBookingDao implements BookingDao {
     }
 
     private DataAccessException translate(String failureContext, SQLException cause) {
-        if (CHECK_VIOLATION.equals(cause.getSQLState())) {
+        if (CLASS_FULL.equals(cause.getSQLState())) {
             return new ClassFullException(failureContext + ": the class session is full", cause);
         }
         return new DataAccessException(failureContext, cause);
@@ -176,6 +191,10 @@ public class JdbcBookingDao implements BookingDao {
     }
 
     private record AuditEntry(long bookingId, AuditAction action, long staffId) {
+    }
+
+    /** A status UPDATE that only applies to a booking currently in {@code from}. */
+    private record StatusChange(String sql, BookingStatus from, BookingStatus to) {
     }
 
     @FunctionalInterface

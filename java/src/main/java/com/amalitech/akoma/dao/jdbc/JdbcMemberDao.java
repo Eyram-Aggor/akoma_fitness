@@ -43,7 +43,9 @@ public class JdbcMemberDao implements MemberDao {
             statement.setString(2, member.email());
             statement.setString(3, member.phone());
             try (ResultSet row = statement.executeQuery()) {
-                row.next();
+                if (!row.next()) {
+                    throw new SQLException("INSERT ... RETURNING returned no member row");
+                }
                 return toMember(row);
             }
         } catch (SQLException e) {
