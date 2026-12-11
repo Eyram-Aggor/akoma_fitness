@@ -1,6 +1,6 @@
 # Akoma Fitness Studio: Data Model
 
-> Status: **DRAFT**. Conceptual ERD, logical ERD and ambiguity log done. No schema has been written yet.
+> Status: Conceptual ERD, logical ERD and ambiguity log done. The schema in `sql/01_schema.sql` maps the logical ERD one to one.
 
 Reference date: **today = 2025-02-28**, "last month" = February 2025.
 
@@ -59,7 +59,7 @@ erDiagram
         bigint      member_id   PK
         varchar     full_name
         varchar     email       UK "unique ignoring case (A20)"
-        varchar     phone
+        varchar     phone       "optional"
     }
     plan {
         bigint      plan_id          PK
@@ -132,7 +132,7 @@ erDiagram
 
 - Every non-key column depends only on its own table's key. Member, class and trainer details are stored once, not repeated on every booking as in the export.
 - Nothing that can be derived is stored: the plan on a booking comes from `membership` by date (A10), the current price is the latest `plan_price_history` row (A11), and booked counts are counted from `booking`.
-- The capacity rule (A21) is the one place the DDL may need extra machinery; the mechanism is chosen and justified in the DDL step.
+- The capacity rule (A21) is enforced by a trigger that counts bookings, so no booked count is stored.
 
 ### The 5 questions walked through the model
 
@@ -182,11 +182,11 @@ Each entry: what was unclear, the decision taken, and why.
 | A14 | Disputed *charges*: do we model payments? | No payments table. A charge is explained by booking + plan at that time + price at that time. | No question needs payment data; avoids overengineering. |
 | A15 | What does "a booking is changed" mean? | Bookings are created or cancelled (moving = cancel + new booking). Each event writes a Booking audit row with staff and time. Rebooking the same session is covered in A28. | Booking rows are never deleted, and every status change is kept in `booking_audit`, so the full history can be rebuilt. |
 | A16 | Do free-form notes belong in this database? | Draft: yes, in a separate **Member note** table (one row per note, with author and date), not as a column on Member. Final recommendation goes in the design rationale. | Notes are tied to a member and contain health data that needs the same access control. Volume and structure are small. |
-| A17 | Are notes one blob or many entries? | Many dated entries. | Injuries and goals change; dated entries keep history. The export repeats the same note on every booking row, which a separate table removes. |
+| A17 | Are notes one blob or many entries? | Many dated entries. The export's notes are seeded once per member, dated 2025-01-01 as their real date is unknown (same assumption as A8). | Injuries and goals change; dated entries keep history. The export repeats the same note on every booking row, which a separate table removes. |
 | A18 | Billing units differ per plan. | Plan stores billing_unit (MONTH / PACK / CLASS) and classes_included (nullable, 10 for CLASS_PACK). | Keeps one Plan table without mixing units into the price. |
 | A19 | Do pack/pay-as-you-go balances limit booking? | Not enforced. | Not asked for; would need payment modelling (A14). |
 | A20 | Should email be Member's primary key? | No. Surrogate member_id is the PK; email is a unique candidate key (case-insensitive, so `KWAME.O@` and `kwame.o@` are one member). | Emails change and every FK would have to follow; the data already shows two spellings of one email. A small stable integer keeps FKs simple. |
-| A21 | Where is "a class can never be overbooked" enforced? | In the database: active bookings per session can never exceed its capacity. The mechanism is chosen in the DDL step. | The brief says it cannot be left to the application. The data already breaks it (Strength 2025-02-07, 9 bookings for 8 places, see A4). |
+| A21 | Where is "a class can never be overbooked" enforced? | In the database: BOOKED rows per session can never exceed its capacity. A trigger on `booking` locks the session row (`SELECT ... FOR UPDATE`), counts its BOOKED rows and refuses the booking that would overfill it. A second trigger refuses cutting a session's capacity below the places already booked. | The brief says it cannot be left to the application, and the data already breaks it (Strength 2025-02-07, 9 bookings for 8 places, see A4). A CHECK cannot count rows in another table. The row lock makes two bookings for the last place run one after the other, so the second is refused (relies on PostgreSQL's default READ COMMITTED isolation). A stored counter with a CHECK was rejected: it duplicates a value that can be counted (3NF). |
 | A22 | Can a member book the same session twice? | No. One booking per member per session. | The data has a duplicate (booking 95, see A5); a second spot for one person would also eat into capacity. |
 | A23 | Can a member be on two plans at once? | No. A member's membership periods never overlap; exactly one plan applies at any date. | Q5 ("which plan on a given date") must have a single answer. |
 | A24 | The data has no member who never booked and no session nobody booked. | Seed at least one of each. | Q1 and Q3 must include them; without seed rows the outer joins cannot be tested. |
