@@ -4,6 +4,28 @@ Starter materials for the **Database Fundamentals** applied lab. Read the lab br
 alongside these files; it explains the business and how your work is assessed.
 There is no starter code: you design and build the database from the brief.
 
+## Submission: where everything is
+
+| Deliverable | File |
+|---|---|
+| ERD and ambiguity log | [MODEL.md](MODEL.md) |
+| Schema (DDL) | [sql/01_schema.sql](sql/01_schema.sql) |
+| Seed data | [sql/02_seed.sql](sql/02_seed.sql) |
+| Capacity rule demo | [sql/03_capacity_demo.sql](sql/03_capacity_demo.sql) |
+| SQL answers to the business questions | [sql/04_business_questions.sql](sql/04_business_questions.sql) |
+| Java data-access layer and demo | [java/](java/README.md) |
+| Design rationale | [DESIGN.md](DESIGN.md) |
+| Improvement beyond the brief | [sql/05_improvement.sql](sql/05_improvement.sql), justified in [DESIGN.md](DESIGN.md#4-improvement-beyond-the-brief) |
+
+### Run order
+
+1. Start PostgreSQL (see "Setting up PostgreSQL" below) and create a fresh database.
+2. Run the scripts in order: `sql/01_schema.sql`, `sql/02_seed.sql`,
+   `sql/03_capacity_demo.sql`, `sql/04_business_questions.sql`, `sql/05_improvement.sql`
+   (e.g. `psql -U postgres -f sql/01_schema.sql`).
+3. Run the Java demo: from `java/`, `mvn compile exec:java` (details in
+   [java/README.md](java/README.md)).
+
 ## What you are given
 
 - `data/class_bookings.csv`, `data/plans.csv`, `data/plan_changes.csv`: today's records.
